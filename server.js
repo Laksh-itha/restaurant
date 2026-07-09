@@ -1,7 +1,4 @@
-// ============================================================
-// Dish-Dash — server.js
-// Express + sql.js (pure-JS SQLite, persists to disk)
-// ============================================================
+
 
 const express  = require('express');
 const path     = require('path');
@@ -9,11 +6,11 @@ const fs       = require('fs');
 const initSqlJs = require('sql.js');
 
 const app  = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 const DB_PATH = path.join(__dirname, 'database', 'Dish-Dash.sqlite');
 
-// ── Boot DB ──────────────────────────────────────────────────
+
 let db;
 
 function saveDb() {
@@ -33,7 +30,7 @@ async function initDb() {
     console.log('✅  Created new database.');
   }
 
-  // Schema — idempotent CREATE IF NOT EXISTS
+  
   db.run(`
     CREATE TABLE IF NOT EXISTS menu_items (
       id        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +64,7 @@ async function initDb() {
     );
   `);
 
-  // Trigger: auto-compute subtotals and update parent total
+  
   db.run(`
     CREATE TRIGGER IF NOT EXISTS trg_after_insert_order_detail
     AFTER INSERT ON order_details
@@ -86,7 +83,7 @@ async function initDb() {
     END;
   `);
 
-  // Seed menu data only if empty
+
   const count = db.exec('SELECT COUNT(*) as c FROM menu_items')[0]?.values[0][0];
   if (!count || count === 0) {
     db.run(`INSERT INTO menu_items (name, category, price) VALUES
@@ -107,7 +104,7 @@ async function initDb() {
   saveDb();
 }
 
-// ── Helpers ──────────────────────────────────────────────────
+
 function queryAll(sql, params = []) {
   const stmt = db.prepare(sql);
   stmt.bind(params);
@@ -127,25 +124,23 @@ function run(sql, params = []) {
   return db.exec('SELECT last_insert_rowid() as id')[0]?.values[0][0];
 }
 
-// ── Middleware ───────────────────────────────────────────────
+
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ── Routes ───────────────────────────────────────────────────
 
-// GET /api/menu
 app.get('/api/menu', (req, res) => {
   res.json(queryAll('SELECT * FROM menu_items WHERE available = 1'));
 });
 
-// POST /api/orders  (transaction = try/catch + single saveDb at end)
+
 app.post('/api/orders', (req, res) => {
   const { table_number, items } = req.body;
   if (!table_number || !items || items.length === 0)
     return res.status(400).json({ error: 'table_number and items are required.' });
 
   try {
-    // BEGIN
+    
     db.run('BEGIN TRANSACTION');
 
     db.run('INSERT INTO orders (table_number, status) VALUES (?, ?)', [table_number, 'pending']);
@@ -160,7 +155,7 @@ app.post('/api/orders', (req, res) => {
       );
     }
 
-    // COMMIT
+   
     db.run('COMMIT');
     saveDb();
 
@@ -173,7 +168,7 @@ app.post('/api/orders', (req, res) => {
   }
 });
 
-// GET /api/orders
+
 app.get('/api/orders', (req, res) => {
   const orders = queryAll(`
     SELECT o.id, o.table_number, o.status, o.total_amount, o.created_at,
@@ -186,7 +181,7 @@ app.get('/api/orders', (req, res) => {
   res.json(orders);
 });
 
-// GET /api/orders/:id
+
 app.get('/api/orders/:id', (req, res) => {
   const order = queryOne('SELECT * FROM orders WHERE id = ?', [req.params.id]);
   if (!order) return res.status(404).json({ error: 'Order not found' });
@@ -201,7 +196,7 @@ app.get('/api/orders/:id', (req, res) => {
   res.json({ ...order, details });
 });
 
-// PATCH /api/orders/:id/complete
+
 app.patch('/api/orders/:id/complete', (req, res) => {
   const before = queryOne('SELECT id FROM orders WHERE id = ? AND status = ?', [req.params.id, 'pending']);
   if (!before) return res.status(400).json({ error: 'Order not found or already completed.' });
@@ -209,7 +204,7 @@ app.patch('/api/orders/:id/complete', (req, res) => {
   res.json({ success: true });
 });
 
-// GET /api/report/daily
+
 app.get('/api/report/daily', (req, res) => {
   const today = new Date().toISOString().slice(0, 10);
   const report = queryOne(`
@@ -222,7 +217,7 @@ app.get('/api/report/daily', (req, res) => {
   res.json(report);
 });
 
-// ── Start ────────────────────────────────────────────────────
+
 initDb().then(() => {
   app.listen(PORT, () => {
     console.log('');
