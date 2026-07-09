@@ -21,14 +21,19 @@ function saveDb() {
 async function initDb() {
   const SQL = await initSqlJs();
 
+  try {
   if (fs.existsSync(DB_PATH)) {
     const fileBuffer = fs.readFileSync(DB_PATH);
     db = new SQL.Database(fileBuffer);
-    console.log('✅  Loaded existing database from disk.');
+    console.log('✅ Loaded existing database from disk.');
   } else {
-    db = new SQL.Database();
-    console.log('✅  Created new database.');
+    throw new Error('Database file not found');
   }
+} catch (err) {
+  console.log('⚠️ Existing database is invalid or missing.');
+  console.log('⚠️ Creating a new database...');
+  db = new SQL.Database();
+}
 
   
   db.run(`
