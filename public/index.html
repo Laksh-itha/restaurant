@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dish-Dash — Order</title>
+  <link rel="stylesheet" href="style.css"/>
+
+  <style>
+    .menu-icon { display: none; }
+  </style>
+
+</head>
+<body>
+<header>
+  <div class="logo">&#127869; Dish-Dash</div>
+  <nav>
+    <a href="index.html" class="active">Menu</a>
+    <a href="admin.html">Admin</a>
+  </nav>
+</header>
+
+<main class="two-col">
+  <section class="panel" id="menu-panel">
+    <h2>Our Menu</h2>
+    <div class="filter-bar" id="filter-bar"></div>
+    <div class="menu-grid" id="menu-grid"><p class="loading">Loading menu...</p></div>
+  </section>
+
+  <aside class="panel cart-panel">
+    <h2>Your Order</h2>
+    <label class="table-label">
+      Table Number
+      <input type="number" id="table-number" min="1" max="20" placeholder="e.g. 5"/>
+    </label>
+    <div id="cart-items"><p class="empty-cart">Your cart is empty.</p></div>
+    <div class="cart-footer">
+      <div class="total-line"><span>Total</span><span id="cart-total">₹0.00</span></div>
+      <button class="btn-primary" id="place-order-btn" disabled>Place Order</button>
+    </div>
+    <div id="order-success" class="success-box hidden">
+      &#9989; Order placed! <span id="order-id-display"></span>
+    </div>
+  </aside>
+</main>
+
+<script>
+let menuItems = [];
+let cart = {};
+let activeFilter = 'All';
+
+async function loadMenu() {
+  const res = await fetch('/api/menu');
+  menuItems = await res.json();
+  renderFilters();
+  renderMenu();
+}
+
+function renderFilters() {
+  const cats = ['All', ...new Set(menuItems.map(i => i.category))];
+  document.getElementById('filter-bar').innerHTML = cats.map(c =>
+    '<button class="filter-btn ' + (c===activeFilter?'active':'') + '" onclick="setFilter(\''+c+'\')">'+c+'</button>'
+  ).join('');
+}
+
+function setFilter(cat) { activeFilter = cat; renderFilters(); renderMenu(); }
+
+function renderMenu() {
+  const icons = {
+    'Butter Chicken':       '🍛',
+    'Veg Biryani':          '🍚',
+    'Masala Dosa':          '🫓',
+    'Dal Makhani':          '🫕',
+    'Paneer Butter Masala': '🧆',
+    'Chicken Biryani':      '🍗',
+    'Mutton Rogan Josh':    '🥩',
+    'Chole Bhature':        '🫘',
+    'Egg Curry':            '🥚',
+    'Aloo Gobi':            '🥦',
+    'Paneer Tikka':         '🥘',
+    'Samosa':               '🥟',
+    'Chicken 65':           '🍗',
+    'Veg Spring Rolls':     '🌯',
+    'Seekh Kebab':          '🍢',
+    'Onion Bhaji':          '🧅',
+    'Garlic Naan':          '🫔',
+    'Tandoori Roti':        '🥙',
+    'Butter Naan':          '🍞',
+    'Laccha Paratha':       '🥞',
+    'Puri':                 '🫓',
+    'Mango Lassi':          '🥭',
+    'Masala Chai':          '🫖',
+    'Fresh Lime Soda':      '🍋',
+    'Cold Coffee':          '☕',
+    'Rose Sharbat':         '🌹',
+    'Gulab Jamun':          '🍡',
+    'Rasgulla':             '🍮',
+    'Kulfi':                '🍦',
+    'Kheer':                '🍚',
+    'Jalebi':               '🌀'
+  };
+
+  const visible = activeFilter==='All' ? menuItems : menuItems.filter(i=>i.category===activeFilter);
+  document.getElementById('menu-grid').innerHTML = visible.map(item => `
+    <div class="menu-card">
+      <div class="menu-icon">${icons[item.name]||'🍽️'}</div>
+      <div class="menu-info">
+        <strong>${item.name}</strong>
+        <small class="tag">${item.category}</small>
+        <span class="price">₹${item.price}</span>
+      </div>
+      <div class="qty-control">
+        <button onclick="changeQty(${item.id},-1)">&#8722;</button>
+        <span id="qty-${item.id}">${cart[item.id]?.qty||0}</span>
+        <button onclick="changeQty(${item.id},+1)">+</button>
+      </div>
+    </div>`).join('');
+}
+
+function changeQty(id, delta) {
+  const item = menuItems.find(i=>i.id===id);
+  const next = Math.max(0, (cart[id]?.qty||0) + delta);
+  if (next===0) delete cart[id]; else cart[id]={item,qty:next};
+  document.getElementById('qty-'+id).textContent = next;
+  renderCart();
+}
+
+function renderCart() {
+  const entries = Object.values(cart);
+  const container = document.getElementById('cart-items');
+  if (!entries.length) {
+    container.innerHTML = '<p class="empty-cart">Your cart is empty.</p>';
+    document.getElementById('cart-total').innerHTML = '₹0.00';
+    document.getElementById('place-order-btn').disabled = true;
+    return;
+  }
+  let total = 0;
+  container.innerHTML = entries.map(({item,qty}) => {
+    const sub = item.price*qty; total+=sub;
+    return '<div class="cart-row"><span>'+item.name+' x '+qty+'</span><span>₹'+sub.toFixed(2)+'</span></div>';
+  }).join('');
+  document.getElementById('cart-total').innerHTML = '₹'+total.toFixed(2);
+  document.getElementById('place-order-btn').disabled = false;
+}
+
+document.getElementById('place-order-btn').addEventListener('click', async () => {
+  const tableNumber = parseInt(document.getElementById('table-number').value);
+  if (!tableNumber||tableNumber<1) { alert('Please enter a valid table number (1-20).'); return; }
+  const items = Object.values(cart).map(({item,qty})=>({id:item.id,quantity:qty}));
+  const btn = document.getElementById('place-order-btn');
+  btn.disabled = true; btn.textContent = 'Placing...';
+  try {
+    const res = await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({table_number:tableNumber,items})});
+    const data = await res.json();
+    if (data.success) {
+      cart={}; renderCart(); renderMenu();
+      document.getElementById('table-number').value='';
+      const box = document.getElementById('order-success');
+      document.getElementById('order-id-display').innerHTML =
+        'Order #'+data.order.id+' | Table '+data.order.table_number+' | ₹'+data.order.total_amount.toFixed(2);
+      box.classList.remove('hidden');
+      setTimeout(()=>box.classList.add('hidden'),5000);
+    } else { alert('Error: '+data.error); }
+  } catch(e) { alert('Network error. Is the server running?'); }
+  btn.disabled=false; btn.textContent='Place Order';
+});
+
+loadMenu();
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dish-Dash — Admin</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<header>
+  <div class="logo">&#127869; Dish-Dash</div>
+  <nav>
+    <a href="index.html">Menu</a>
+    <a href="admin.html" class="active">Admin</a>
+  </nav>
+</header>
+
+<main class="admin-layout">
+  <!-- Daily Report Card -->
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="stat-label">Today's Orders</div>
+      <div class="stat-value" id="stat-orders">--</div>
+    </div>
+    <div class="stat-card accent">
+      <div class="stat-label">Today's Revenue</div>
+      <div class="stat-value" id="stat-revenue">--</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Pending Orders</div>
+      <div class="stat-value" id="stat-pending">--</div>
+    </div>
+    <button class="btn-refresh" onclick="loadAll()">&#8635; Refresh</button>
+  </div>
+
+  <!-- Orders Table -->
+  <div class="panel">
+    <h2>Live Orders</h2>
+    <div id="orders-container"><p class="loading">Loading orders...</p></div>
+  </div>
+</main>
+
+<!-- Order Detail Modal -->
+<div id="modal-overlay" class="hidden" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">&#10005;</button>
+    <h3 id="modal-title">Order Details</h3>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+async function loadAll() {
+  await Promise.all([loadReport(), loadOrders()]);
+}
+
+async function loadReport() {
+  const res = await fetch('/api/report/daily');
+  const r = await res.json();
+  document.getElementById('stat-orders').textContent = r.total_orders;
+  document.getElementById('stat-revenue').innerHTML = '₹'+parseFloat(r.total_revenue).toFixed(2);
+}
+
+async function loadOrders() {
+  const res = await fetch('/api/orders');
+  const orders = await res.json();
+  const pending = orders.filter(o=>o.status==='pending').length;
+  document.getElementById('stat-pending').textContent = pending;
+
+  if (!orders.length) {
+    document.getElementById('orders-container').innerHTML = '<p class="empty-cart">No orders yet.</p>';
+    return;
+  }
+
+  document.getElementById('orders-container').innerHTML = `
+    <table class="orders-table">
+      <thead><tr>
+        <th>Order #</th><th>Table</th><th>Items</th>
+        <th>Total</th><th>Status</th><th>Time</th><th>Action</th>
+      </tr></thead>
+      <tbody>
+        ${orders.map(o=>`
+          <tr class="status-${o.status}">
+            <td><a href="#" onclick="viewOrder(${o.id});return false;">#${o.id}</a></td>
+            <td>Table ${o.table_number}</td>
+            <td>${o.item_count} item(s)</td>
+            <td>₹${parseFloat(o.total_amount).toFixed(2)}</td>
+            <td><span class="badge badge-${o.status}">${o.status}</span></td>
+            <td>${new Date(o.created_at).toLocaleTimeString()}</td>
+            <td>${o.status==='pending'
+              ? '<button class="btn-complete" onclick="completeOrder('+o.id+')">&#10003; Complete</button>'
+              : '<span class="done-text">Done</span>'
+            }</td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+async function completeOrder(id) {
+  if (!confirm('Mark Order #'+id+' as completed?')) return;
+  const res = await fetch('/api/orders/'+id+'/complete',{method:'PATCH'});
+  const data = await res.json();
+  if (data.success) loadAll(); else alert(data.error);
+}
+
+async function viewOrder(id) {
+  const res = await fetch('/api/orders/'+id);
+  const o = await res.json();
+  document.getElementById('modal-title').textContent = 'Order #'+o.id+' — Table '+o.table_number;
+  document.getElementById('modal-body').innerHTML = `
+    <p><strong>Status:</strong> <span class="badge badge-${o.status}">${o.status}</span></p>
+    <p><strong>Placed:</strong> ${new Date(o.created_at).toLocaleString()}</p>
+    <table class="detail-table">
+      <thead><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Subtotal</th></tr></thead>
+      <tbody>
+        ${o.details.map(d=>`
+          <tr>
+            <td>${d.item_name}</td>
+            <td>${d.quantity}</td>
+            <td>₹${parseFloat(d.unit_price).toFixed(2)}</td>
+            <td>₹${parseFloat(d.subtotal).toFixed(2)}</td>
+          </tr>`).join('')}
+      </tbody>
+      <tfoot>
+        <tr><td colspan="3"><strong>Total</strong></td><td><strong>₹${parseFloat(o.total_amount).toFixed(2)}</strong></td></tr>
+      </tfoot>
+    </table>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+}
+
+loadAll();
+setInterval(loadAll, 10000); // Auto-refresh every 10s
+</script>
+</body>
+</html>
